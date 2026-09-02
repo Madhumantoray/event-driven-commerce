@@ -1,6 +1,6 @@
 # Event-Driven E-Commerce Platform
 
-[![CI](https://github.com/your-username/ecommerce-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/your-username/ecommerce-platform/actions/workflows/ci.yml)
+[![CI](https://github.com/Madhumantoray/event-driven-commerce/actions/workflows/ci.yml/badge.svg)](https://github.com/Madhumantoray/event-driven-commerce/actions/workflows/ci.yml)
 
 A production-style microservices e-commerce backend built with **FastAPI**, **PostgreSQL**, **Redis**, **Apache Kafka**, and **Docker**.
 
@@ -91,8 +91,8 @@ Each service maintains its own isolated PostgreSQL database.
 
 1. Clone the repository:
 ```bash
-git clone <repo-url>
-cd ecommerce-platform
+git clone https://github.com/Madhumantoray/event-driven-commerce.git
+cd event-driven-commerce
 ```
 
 2. Copy environment file:
