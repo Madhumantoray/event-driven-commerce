@@ -173,6 +173,18 @@ curl http://localhost:8002/ready
 - **Concurrency Control**: `SELECT FOR UPDATE` is used to prevent inventory race conditions during stock reservation.
 - **Timeouts & Rate Limiting**: Redis is used to rate limit requests like login and checkout.
 
+## Design Notes
+
+Where the reliability patterns live in the code:
+
+- **Idempotent consumers:** `services/shared/idempotency.py` provides `already_processed` / `mark_processed`, keyed on `(event_id, consumer)` in each service's `processed_events` table. Consumers such as `services/inventory-service/app/consumers.py` check it before handling an event. Covered by `tests/test_idempotency.py`.
+- **Inventory under concurrency:** the inventory consumer locks the stock row with `SELECT ... FOR UPDATE` (`with_for_update()` in `_lock_row`) before reserving, so concurrent reservations for the same product serialise. Business rules are in `services/shared/inventory_rules.py` (`tests/test_inventory_rules.py`).
+- **Outbox:** state changes and the event to publish are written in the same database transaction, and a background loop (`run_outbox_loop` in `services/shared/outbox.py`) publishes pending rows to Kafka. Topic routing is in `EVENT_TOPIC_MAP` (`tests/test_outbox.py`).
+- **Dead-letter queue:** `send_to_dlq` in `services/shared/kafka.py` publishes events whose retries are exhausted to the dead-letter topic.
+- **Order lifecycle:** `services/shared/order_state.py` (`tests/test_order_state.py`).
+
+Further docs: `docs/architecture.md`, `docs/api.md`, `docs/event-schemas.md`.
+
 ## Redis Usage
 
 - **Product Cache**: Cache-aside with TTL. Cleared upon product update.
