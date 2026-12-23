@@ -26,6 +26,10 @@ async def authenticate_user(db: AsyncSession, email: str, password: str) -> User
     user = result.scalars().first()
     if not user:
         return None
+    if not user.is_active:
+        # Deactivating an account has to stop it signing in, not only stop it
+        # refreshing: the refresh path already rejects inactive users.
+        return None
     if not verify_password(password, user.password_hash):
         return None
     return user
