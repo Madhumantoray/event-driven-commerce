@@ -197,6 +197,15 @@ Further docs: `docs/architecture.md`, `docs/api.md`, `docs/event-schemas.md`.
 - **Integration tests**: End-to-end event flow contracts (OrderCreated -> Payment -> Inventory) and DLQ/Idempotency verification.
 - *Out of Scope*: Full frontend browser automation (Cypress/Playwright). The emphasis is on backend distributed logic.
 
+Run them with:
+
+```bash
+pip install flake8 pytest pytest-asyncio pydantic pydantic-settings SQLAlchemy PyJWT aiokafka bcrypt python-json-logger aiosqlite greenlet
+PYTHONPATH=services pytest tests/ -v
+```
+
+GitHub Actions runs the same suite on every push, after a flake8 pass and a Docker image build.
+
 ## Project Structure
 
 ```text
