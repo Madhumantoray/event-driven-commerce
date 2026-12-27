@@ -5,6 +5,8 @@ __pycache__/
 
 # Environments
 .env
+.env.*
+!.env.example
 .venv
 env/
 venv/
@@ -16,12 +18,30 @@ venv.bak/
 node_modules/
 .next/
 
-# Binary & Docs
+# Build and test artefacts
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+coverage.xml
+
+# Databases
+*.db
+*.sqlite3
+
+# Binary files
 *.exe
 *.docx
 
-# Docker
-.dockerignore
+# Logs
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
 
 # IDEs
 .idea/
