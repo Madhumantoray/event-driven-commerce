@@ -1,5 +1,5 @@
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, update
 from datetime import datetime, timedelta
 from app.models import User, RefreshToken
 from shared.security import hash_password, verify_password, create_access_token, create_refresh_token, decode_token
@@ -10,7 +10,7 @@ async def register_user(db: AsyncSession, email: str, password: str, name: str) 
     result = await db.execute(select(User).filter(User.email == email))
     if result.scalars().first():
         raise ValueError("Email already registered")
-    
+
     user = User(
         email=email,
         password_hash=hash_password(password),
@@ -45,7 +45,7 @@ async def create_tokens(db: AsyncSession, user: User, settings) -> dict:
         algorithm=settings.JWT_ALGORITHM,
         expires_delta=access_token_expires
     )
-    
+
     refresh_token_expires = timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
     refresh_token = create_refresh_token(
         data={"sub": str(user.id)},
@@ -53,10 +53,10 @@ async def create_tokens(db: AsyncSession, user: User, settings) -> dict:
         algorithm=settings.JWT_ALGORITHM,
         expires_delta=refresh_token_expires
     )
-    
+
     token_hash = _hash_token(refresh_token)
     expires_at = datetime.utcnow() + refresh_token_expires
-    
+
     db_refresh_token = RefreshToken(
         user_id=user.id,
         token_hash=token_hash,
@@ -64,41 +64,61 @@ async def create_tokens(db: AsyncSession, user: User, settings) -> dict:
     )
     db.add(db_refresh_token)
     await db.commit()
-    
+
     return {
         "access_token": access_token,
         "refresh_token": refresh_token,
         "token_type": "bearer"
     }
 
+async def _revoke_all_tokens(db: AsyncSession, user_id) -> None:
+    """Revoke every live refresh token a user holds."""
+    await db.execute(
+        update(RefreshToken)
+        .where(RefreshToken.user_id == user_id, RefreshToken.is_revoked == False)
+        .values(is_revoked=True)
+    )
+    await db.commit()
+
 async def refresh_access_token(db: AsyncSession, refresh_token: str, settings) -> dict:
     try:
         payload = decode_token(refresh_token, settings.JWT_SECRET_KEY, settings.JWT_ALGORITHM)
         user_id = payload.get("sub")
+        if payload.get("type") != "refresh" or not user_id:
+            raise ValueError("not a refresh token")
     except Exception:
         raise ValueError("Invalid refresh token")
-        
+
     token_hash = _hash_token(refresh_token)
+    # Look the row up without filtering on is_revoked or expiry: the two refusals
+    # below are not the same event, and only one of them is suspicious.
     result = await db.execute(
-        select(RefreshToken).filter(
-            RefreshToken.token_hash == token_hash,
-            RefreshToken.is_revoked == False,
-            RefreshToken.expires_at > datetime.utcnow()
-        )
+        select(RefreshToken).filter(RefreshToken.token_hash == token_hash)
     )
     db_token = result.scalars().first()
-    
+
     if not db_token:
         raise ValueError("Invalid or expired refresh token")
-        
+
+    if db_token.is_revoked:
+        # A token that was already rotated away has come back. Either the old
+        # token leaked or a client is replaying one, and in both cases this token
+        # family can no longer be trusted: drop every live token for the user so
+        # the thief and the legitimate holder both have to sign in again.
+        await _revoke_all_tokens(db, user_id)
+        raise ValueError("Refresh token has already been used")
+
+    if db_token.expires_at <= datetime.utcnow():
+        raise ValueError("Invalid or expired refresh token")
+
     user_result = await db.execute(select(User).filter(User.id == user_id))
     user = user_result.scalars().first()
     if not user or not user.is_active:
         raise ValueError("User not found or inactive")
-        
+
     # Revoke old token
     db_token.is_revoked = True
-    
+
     # Create new tokens
     tokens = await create_tokens(db, user, settings)
     return tokens
