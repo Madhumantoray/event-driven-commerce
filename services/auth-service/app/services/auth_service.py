@@ -1,5 +1,5 @@
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from datetime import datetime, timedelta
 from app.models import User, RefreshToken
 from shared.security import hash_password, verify_password, create_access_token, create_refresh_token, decode_token
@@ -79,6 +79,25 @@ async def _revoke_all_tokens(db: AsyncSession, user_id) -> None:
         .values(is_revoked=True)
     )
     await db.commit()
+
+async def purge_expired_tokens(db: AsyncSession, now: datetime | None = None) -> int:
+    """Delete refresh-token rows that can no longer be used for anything.
+
+    Nothing ever removed a row from this table: every login and every refresh
+    inserts one and they stayed for good, so it grew with the number of sign-ins
+    rather than with the number of sessions that can still be used. An expired
+    token cannot refresh anything (the refresh path refuses it before it can be
+    rotated), so the only thing deleting it costs is the ability to call reuse on
+    a token that is already dead.
+
+    Revoked rows that have not expired stay: reuse detection needs them.
+    """
+    result = await db.execute(
+        delete(RefreshToken).where(RefreshToken.expires_at <= (now or datetime.utcnow()))
+    )
+    await db.commit()
+    return getattr(result, "rowcount", 0) or 0
+
 
 async def refresh_access_token(db: AsyncSession, refresh_token: str, settings) -> dict:
     try:
